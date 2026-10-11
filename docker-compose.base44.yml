@@ -1,0 +1,38 @@
+# Base44 development environment for the Streamlit GDP dashboard.
+#
+# The service runs the app FROM THE CLONED SOURCE (bind-mounted at /app) with
+# Streamlit's own dev server and file watcher, so edits appear without rebuilds.
+# Dependencies (requirements.txt) are installed into the image at build time only;
+# no application source is copied into the image.
+#
+# Usage:  docker compose -f docker-compose.base44.yml up -d --build
+services:
+  web:
+    build:
+      context: .
+      dockerfile: .base44/Dockerfile
+    working_dir: /app
+    # `fileWatcherType=poll` makes live reload work over bind mounts.
+    # CORS/XSRF checks are disabled only so the app is reachable through the
+    # preview proxy's external hostname (same as the repo's devcontainer config).
+    command:
+      - sh
+      - -ec
+      - exec streamlit run streamlit_app.py --server.port=8501 --server.address=0.0.0.0 --server.headless=true --server.enableCORS=false --server.enableXsrfProtection=false --server.fileWatcherType=poll --server.runOnSave=true
+    environment:
+      - BASE44_PREVIEW_MODE
+      - STREAMLIT_SERVER_HEADLESS=true
+    ports:
+      - "3000:8501"
+    volumes:
+      - .:/app
+    restart: on-failure
+    healthcheck:
+      # Existing read-only Streamlit health endpoint; no app code added for this.
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3).read().strip()==b'ok' else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
